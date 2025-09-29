@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Azure Functions Process Models</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(45deg, #2196F3, #21CBF3);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0;
+        }
+
+        .model-section {
+            padding: 40px;
+            position: relative;
+        }
+
+        .in-process {
+            background: linear-gradient(135deg, #ff9a9e, #fecfef);
+            border-right: 3px solid #fff;
+        }
+
+        .isolated {
+            background: linear-gradient(135deg, #a8edea, #fed6e3);
+        }
+
+        .model-title {
+            font-size: 1.8em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-align: center;
+            color: #333;
+        }
+
+        .process-diagram {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            margin: 20px 0;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            min-height: 200px;
+        }
+
+        .process-box {
+            border: 3px solid;
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px 0;
+            text-align: center;
+            position: relative;
+            font-weight: bold;
+        }
+
+        .runtime-box {
+            border-color: #4CAF50;
+            background: rgba(76, 175, 80, 0.1);
+            color: #2E7D32;
+        }
+
+        .function-box {
+            border-color: #FF9800;
+            background: rgba(255, 152, 0, 0.1);
+            color: #E65100;
+        }
+
+        .worker-box {
+            border-color: #9C27B0;
+            background: rgba(156, 39, 176, 0.1);
+            color: #6A1B9A;
+        }
+
+        .shared-space {
+            background: rgba(255, 235, 59, 0.2);
+            border: 2px dashed #FFC107;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 10px 0;
+        }
+
+        .arrow {
+            text-align: center;
+            font-size: 2em;
+            color: #666;
+            margin: 10px 0;
+        }
+
+        .pros-cons {
+            margin-top: 30px;
+        }
+
+        .pros, .cons {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin: 10px 0;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+        }
+
+        .pros {
+            border-left: 5px solid #4CAF50;
+        }
+
+        .cons {
+            border-left: 5px solid #F44336;
+        }
+
+        .pros h3 {
+            color: #4CAF50;
+            margin-bottom: 15px;
+        }
+
+        .cons h3 {
+            color: #F44336;
+            margin-bottom: 15px;
+        }
+
+        .feature-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .feature-list li {
+            padding: 5px 0;
+            padding-left: 25px;
+            position: relative;
+        }
+
+        .pros .feature-list li::before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: #4CAF50;
+            font-weight: bold;
+        }
+
+        .cons .feature-list li::before {
+            content: "✗";
+            position: absolute;
+            left: 0;
+            color: #F44336;
+            font-weight: bold;
+        }
+
+        .migration-note {
+            background: linear-gradient(45deg, #FF6B6B, #4ECDC4);
+            color: white;
+            padding: 30px;
+            text-align: center;
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+
+        .code-example {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            overflow-x: auto;
+        }
+
+        .code-title {
+            color: #4FC3F7;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        @media (max-width: 768px) {
+            .comparison-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .in-process {
+                border-right: none;
+                border-bottom: 3px solid #fff;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+            
+            .model-section {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Azure Functions Process Models</h1>
+            <p>Understanding the difference between In-Process and Isolated Worker Process</p>
+        </div>
+        
+        <div class="comparison-grid">
+            <!-- IN-PROCESS MODEL -->
+            <div class="model-section in-process">
+                <div class="model-title">🏠 In-Process Model (Old)</div>
+                
+                <div class="process-diagram">
+                    <div class="shared-space">
+                        <div class="process-box runtime-box">
+                            Azure Functions Runtime (.NET 6)
+                        </div>
+                        <div class="process-box function-box" style="margin-top: -5px;">
+                            Your Function Code
+                        </div>
+                        <p style="text-align: center; margin-top: 15px; font-weight: bold; color: #666;">
+                            Same Process & Memory Space
+                        </p>
+                    </div>
+                </div>
+
+                <div class="code-example">
+                    <div class="code-title">Program.cs (In-Process)</div>
+                    <pre>[FunctionName("HttpExample")]
+public static async Task&lt;IActionResult&gt; Run(
+    [HttpTrigger(AuthorizationLevel.Function, 
+    "get", "post")] HttpRequest req,
+    ILogger log)
+{
+    return new OkObjectResult("Hello World!");
+}</pre>
+                </div>
+
+                <div class="pros-cons">
+                    <div class="pros">
+                        <h3>Pros</h3>
+                        <ul class="feature-list">
+                            <li>Slightly faster startup</li>
+                            <li>Rich binding support</li>
+                            <li>Direct access to runtime</li>
+                        </ul>
+                    </div>
+                    <div class="cons">
+                        <h3>Cons</h3>
+                        <ul class="feature-list">
+                            <li>Limited to .NET 6 LTS only</li>
+                            <li>Dependency conflicts</li>
+                            <li>Less flexibility</li>
+                            <li>Being deprecated Nov 2026</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ISOLATED PROCESS MODEL -->
+            <div class="model-section isolated">
+                <div class="model-title">🔒 Isolated Process Model (New)</div>
+                
+                <div class="process-diagram">
+                    <div class="process-box runtime-box">
+                        Azure Functions Host Process
+                    </div>
+                    <div class="arrow">⬇️ IPC Communication ⬇️</div>
+                    <div class="process-box worker-box">
+                        Worker Process (.NET 8+)
+                    </div>
+                    <div class="process-box function-box">
+                        Your Function Code
+                    </div>
+                </div>
+
+                <div class="code-example">
+                    <div class="code-title">Program.cs (Isolated)</div>
+                    <pre>var host = new HostBuilder()
+    .ConfigureFunctionsWorkerDefaults()
+    .Build();
+
+[Function("HttpExample")]
+public HttpResponseData Run(
+    [HttpTrigger(AuthorizationLevel.Function,
+    "get", "post")] HttpRequestData req)
+{
+    var response = req.CreateResponse(HttpStatusCode.OK);
+    response.WriteString("Hello World!");
+    return response;
+}</pre>
+                </div>
+
+                <div class="pros-cons">
+                    <div class="pros">
+                        <h3>Pros</h3>
+                        <ul class="feature-list">
+                            <li>Supports latest .NET versions</li>
+                            <li>Full control over dependencies</li>
+                            <li>Standard .NET DI patterns</li>
+                            <li>Middleware support</li>
+                            <li>Future-proof</li>
+                        </ul>
+                    </div>
+                    <div class="cons">
+                        <h3>Cons</h3>
+                        <ul class="feature-list">
+                            <li>Slightly slower cold starts</li>
+                            <li>Different binding models</li>
+                            <li>Migration effort required</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="migration-note">
+            ⚠️ Important: In-Process support ends November 10, 2026. Migrate to Isolated Process now!
+        </div>
+    </div>
+</body>
+</html>
